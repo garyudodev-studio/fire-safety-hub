@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { getSupabaseClient } from '@/app/lib/supabaseClient';
 import { getChecklistForType } from '@/app/lib/inspectionChecklists';
+import { isRefillSkipped } from '@/app/lib/inspectionRefill';
 
 export interface InspectionRecord {
   id: string;
@@ -200,6 +201,11 @@ export default function InspectionDetailModal({ inspection, onClose, onEdit, the
 
   const checklist = getChecklistForType(inspection.equipment_type);
   const T = theme === 'light' ? LIGHT : DARK;
+  const refillSkipped = isRefillSkipped(inspection);
+  const photoUrls = (inspection.photo_url || '')
+    .split(',')
+    .map((url) => url.trim())
+    .filter(Boolean);
 
   return (
     <div className={`fixed inset-0 z-50 overflow-y-auto p-4 md:p-6 ${T.overlay} flex justify-center items-start animate-fade`}>
@@ -216,7 +222,9 @@ export default function InspectionDetailModal({ inspection, onClose, onEdit, the
                 inspection.status === 'PASS' ? T.statusPass : T.statusFail
               }`}
             >
-              {inspection.status === 'PASS' ? '✓ PASS' : '⚠️ NEEDS ATTENTION'}
+              {inspection.status === 'PASS'
+                ? refillSkipped ? '✓ PASS · REFILL' : '✓ PASS'
+                : '⚠️ NEEDS ATTENTION'}
             </span>
           </div>
 
@@ -282,21 +290,28 @@ export default function InspectionDetailModal({ inspection, onClose, onEdit, the
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Equipment & Checklist Photos */}
             <div className="space-y-4">
-              {inspection.photo_url.split(',').map((url, idx) => (
-                <div key={idx} className="space-y-2">
-                  <h4 className={`text-xs font-bold ${T.sectionHeading} uppercase tracking-wider`}>
-                    {idx === 0 ? 'Equipment Verification Photo (Live Captured)' : 'Printed Checklist Form Photo'}
-                  </h4>
-                  <div className={`rounded-2xl overflow-hidden border aspect-video flex items-center justify-center ${T.photoBox}`}>
-                    <ProtectedImage
-                      src={url.trim()}
-                      alt={`Photo ${idx + 1} for ${inspection.equipment_no_id}`}
-                      onPreview={() => setPreviewImage({ url: url.trim(), title: `${inspection.equipment_no_id} - ${idx === 0 ? 'Equipment Verification Photo' : 'Checklist Form Photo'}` })}
-                      className="w-full h-full object-contain"
-                    />
+              {photoUrls.length > 0 ? (
+                photoUrls.map((url, idx) => (
+                  <div key={idx} className="space-y-2">
+                    <h4 className={`text-xs font-bold ${T.sectionHeading} uppercase tracking-wider`}>
+                      {idx === 0 ? 'Equipment Verification Photo (Live Captured)' : 'Printed Checklist Form Photo'}
+                    </h4>
+                    <div className={`rounded-2xl overflow-hidden border aspect-video flex items-center justify-center ${T.photoBox}`}>
+                      <ProtectedImage
+                        src={url}
+                        alt={`Photo ${idx + 1} for ${inspection.equipment_no_id}`}
+                        onPreview={() => setPreviewImage({ url, title: `${inspection.equipment_no_id} - ${idx === 0 ? 'Equipment Verification Photo' : 'Checklist Form Photo'}` })}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
                   </div>
+                ))
+              ) : (
+                <div className={`p-4 rounded-xl border text-xs leading-relaxed ${T.box}`}>
+                  Photo verification was skipped because this Fire Extinguisher was in refill. The record is
+                  still counted as PASS.
                 </div>
-              ))}
+              )}
             </div>
 
             {/* Remarks, Actions & Digital Signature */}
@@ -417,6 +432,12 @@ export default function InspectionDetailModal({ inspection, onClose, onEdit, the
           <div className="space-y-4">
             <h4 className={`text-xs font-bold ${T.sectionHeading} uppercase tracking-wider`}>Checklist Item Results</h4>
 
+            {refillSkipped ? (
+              <div className={`p-4 rounded-xl border text-xs leading-relaxed ${T.box}`}>
+                The inspection checklist was skipped because this Fire Extinguisher was in refill. This
+                record counts as PASS.
+              </div>
+            ) : (
             <div className="space-y-4">
               {checklist.sections.map((section, sIdx) => (
                 <div key={sIdx} className="space-y-2">
@@ -457,6 +478,7 @@ export default function InspectionDetailModal({ inspection, onClose, onEdit, the
                 </div>
               ))}
             </div>
+            )}
           </div>
         </div>
 

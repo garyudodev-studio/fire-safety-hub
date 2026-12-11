@@ -10,6 +10,7 @@ import InspectionChecklistModal from '@/app/components/inspection/InspectionChec
 import ProtectedImage from '@/app/components/ui/ProtectedImage';
 import QRScannerModal from '@/app/components/ui/QRScannerModal';
 import type { ImprovementRecord } from '@/app/components/inspection/ImprovementModal';
+import { isRefillSkipped } from '@/app/lib/inspectionRefill';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -1618,7 +1619,7 @@ function GuestReportsInner() {
                                     <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
                                   </svg>
                                 )}
-                                {isPass ? 'PASS' : 'NEEDS ATTENTION'}
+                                {isPass ? (isRefillSkipped(item) ? 'PASS · REFILL' : 'PASS') : 'NEEDS ATTENTION'}
                               </span>
                             );
                           })()}

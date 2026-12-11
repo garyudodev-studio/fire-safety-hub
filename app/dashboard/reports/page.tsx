@@ -12,6 +12,7 @@ import { getPeriodEndDate, equipmentExistsInPeriod } from '@/app/lib/equipmentPe
 import { fetchAllRows } from '@/app/lib/pagedFetch';
 import ProtectedImage from '@/app/components/ui/ProtectedImage';
 import { AlertModal, AlertState } from '@/app/components/ui/CustomModal';
+import { isRefillSkipped } from '@/app/lib/inspectionRefill';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -1210,7 +1211,7 @@ export default function ReportsPage() {
                                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                                   <polyline points="20 6 9 17 4 12" />
                                 </svg>
-                                PASS
+                                {isRefillSkipped(item) ? 'PASS · REFILL' : 'PASS'}
                               </span>
                             );
                           })()}

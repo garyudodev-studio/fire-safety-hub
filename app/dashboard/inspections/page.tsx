@@ -7,6 +7,7 @@ import { deleteStorageFiles } from '@/app/lib/storageHelpers';
 import { getPeriodEndDate, equipmentExistsInPeriod } from '@/app/lib/equipmentPeriod';
 import { fetchAllRows } from '@/app/lib/pagedFetch';
 import { getIndoMonthYear } from '@/app/lib/dateUtils';
+import { isRefillSkipped } from '@/app/lib/inspectionRefill';
 
 
 import InspectionForm from '@/app/components/inspection/InspectionForm';
@@ -826,7 +827,7 @@ export default function InspectionsPage() {
                                       <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
                                     </svg>
                                   )}
-                                  {isPass ? 'PASS' : 'NEEDS ATTENTION'}
+                                  {isPass ? (isRefillSkipped(item) ? 'PASS · REFILL' : 'PASS') : 'NEEDS ATTENTION'}
                                 </span>
                               );
                             })()}

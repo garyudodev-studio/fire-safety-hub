@@ -7,6 +7,7 @@ import CameraCapture from './CameraCapture';
 import QRScannerModal from '@/app/components/ui/QRScannerModal';
 import { getIndoDateString, getWeekAndMonthYearFromDate } from '@/app/lib/dateUtils';
 import { fetchAllRows } from '@/app/lib/pagedFetch';
+import { REFILL_SKIP_FLAG, REFILL_DEFAULT_REMARK, isRefillSkipped } from '@/app/lib/inspectionRefill';
 
 interface EquipmentItem {
   id: string;
@@ -111,6 +112,9 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
 
   const [remarks, setRemarks] = useState('');
   const [actionTaken, setActionTaken] = useState('');
+
+  // Fire Extinguisher only: unit is out for refill -> skip checklist, save as PASS.
+  const [refillMode, setRefillMode] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [fetchingData, setFetchingData] = useState(true);
@@ -224,6 +228,7 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
         setInspectionDate(editRecord.inspection_date || getIndoDateString());
         setRemarks(editRecord.remarks || '');
         setActionTaken(editRecord.action_taken || '');
+        setRefillMode(isRefillSkipped(editRecord));
 
         const photos = (editRecord.photo_url || '').split(',');
         setEquipmentPhotoUrl(photos[0] ? photos[0].trim() : null);
@@ -289,6 +294,7 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
 
   const applyEquipmentSelection = (item: EquipmentItem | null) => {
     setSelectedEquipment(item);
+    setRefillMode(false);
 
     if (!item) {
       setChecklist(null);
@@ -380,6 +386,27 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
     setAnswers((prev) => ({ ...prev, [itemId]: value }));
   };
 
+  const handleRefillToggle = (checked: boolean) => {
+    setRefillMode(checked);
+
+    // When leaving refill mode after a skipped record, pre-fill the checklist
+    // with normal answers so the inspector only needs to adjust real defects.
+    if (!checked && checklist) {
+      const hasChecklistAnswers = checklist.sections.some((sec) =>
+        sec.items.some((item) => !!answers[item.id])
+      );
+      if (!hasChecklistAnswers) {
+        const initialAnswers: Record<string, 'YES' | 'NO' | 'NA'> = {};
+        checklist.sections.forEach((section) => {
+          section.items.forEach((item) => {
+            initialAnswers[item.id] = item.expectedAnswer || 'YES';
+          });
+        });
+        setAnswers(initialAnswers);
+      }
+    }
+  };
+
   const handleMarkAllNormal = () => {
     if (!checklist) return;
     const allNormal: Record<string, 'YES' | 'NO' | 'NA'> = {};
@@ -403,7 +430,7 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
       )
     : false;
 
-  const computedStatus = isAllPass ? 'PASS' : 'NEEDS_ATTENTION';
+  const computedStatus = refillMode ? 'PASS' : isAllPass ? 'PASS' : 'NEEDS_ATTENTION';
 
   const totalQuestions = checklist
     ? checklist.sections.reduce((acc, sec) => acc + sec.items.length, 0)
@@ -419,7 +446,7 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
       return;
     }
 
-    if (!equipmentPhotoUrl || !checklistPhotoUrl) {
+    if (!refillMode && (!equipmentPhotoUrl || !checklistPhotoUrl)) {
       setErrorMsg('Mandatory: Please take both a live camera photo of the equipment and the printed checklist form.');
       return;
     }
@@ -429,7 +456,7 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
       return;
     }
 
-    if (answeredCount < totalQuestions) {
+    if (!refillMode && answeredCount < totalQuestions) {
       setErrorMsg('Please answer all inspection checklist questions.');
       return;
     }
@@ -461,13 +488,16 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
 
       // 1. Upload photos to Supabase Storage `inspection_photos`
       let uploadedEquipmentPhotoUrl = equipmentPhotoUrl;
-      if (equipmentPhotoUrl.startsWith('data:image')) {
+      if (equipmentPhotoUrl && equipmentPhotoUrl.startsWith('data:image')) {
         const response = await fetch(equipmentPhotoUrl);
         const blob = await response.blob();
-        const fileName = `inspection_eq_${selectedEquipment.no_id}_${Date.now()}.jpg`;
+        // Camera capture encodes WebP when supported; keep the real MIME type.
+        const contentType = blob.type || 'image/jpeg';
+        const ext = contentType === 'image/webp' ? 'webp' : 'jpg';
+        const fileName = `inspection_eq_${selectedEquipment.no_id}_${Date.now()}.${ext}`;
         const { data: uploadData, error: uploadError } = await supabase.storage
           .from('inspection_photos')
-          .upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
+          .upload(fileName, blob, { contentType, upsert: true });
         if (uploadError) throw new Error(`Equipment photo upload failed: ${uploadError.message}`);
         const { data: publicUrlData } = supabase.storage
           .from('inspection_photos')
@@ -476,13 +506,15 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
       }
 
       let uploadedChecklistPhotoUrl = checklistPhotoUrl;
-      if (checklistPhotoUrl.startsWith('data:image')) {
+      if (checklistPhotoUrl && checklistPhotoUrl.startsWith('data:image')) {
         const response = await fetch(checklistPhotoUrl);
         const blob = await response.blob();
-        const fileName = `inspection_cl_${selectedEquipment.no_id}_${Date.now()}.jpg`;
+        const contentType = blob.type || 'image/jpeg';
+        const ext = contentType === 'image/webp' ? 'webp' : 'jpg';
+        const fileName = `inspection_cl_${selectedEquipment.no_id}_${Date.now()}.${ext}`;
         const { data: uploadData, error: uploadError } = await supabase.storage
           .from('inspection_photos')
-          .upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
+          .upload(fileName, blob, { contentType, upsert: true });
         if (uploadError) throw new Error(`Checklist photo upload failed: ${uploadError.message}`);
         const { data: publicUrlData } = supabase.storage
           .from('inspection_photos')
@@ -491,6 +523,10 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
       }
 
       // 2. Save record into `public.inspections` table (Insert or Update)
+      const finalRemarks = refillMode
+        ? (remarks.trim() ? `[REFILL] ${remarks.trim()}` : REFILL_DEFAULT_REMARK)
+        : remarks.trim() || null;
+
       const payload = {
         equipment_id: selectedEquipment.id,
         equipment_no_id: selectedEquipment.no_id,
@@ -499,10 +535,10 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
         inspection_date: inspectionDate,
         week,
         month_year: monthYear,
-        answers,
+        answers: refillMode ? { [REFILL_SKIP_FLAG]: 'YES' } : answers,
         status: computedStatus,
-        photo_url: `${uploadedEquipmentPhotoUrl},${uploadedChecklistPhotoUrl}`,
-        remarks: remarks.trim() || null,
+        photo_url: [uploadedEquipmentPhotoUrl, uploadedChecklistPhotoUrl].filter(Boolean).join(','),
+        remarks: finalRemarks,
         action_taken: actionTaken.trim() || null,
       };
 
@@ -790,8 +826,42 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
         )}
       </div>
 
+      {/* Refill mode — Fire Extinguisher only */}
+      {selectedEquipment?.type === 'Fire Extinguisher' && (
+        <div className={`panel p-5 border ${refillMode ? 'border-amber-500/40 bg-amber-500/[0.04]' : 'border-line'}`}>
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={refillMode}
+              onChange={(e) => handleRefillToggle(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-amber-500"
+            />
+            <span>
+              <span className="block text-sm font-semibold text-ink-100">
+                Unit sedang Refill (diisi ulang)
+              </span>
+              <span className="block text-xs text-ink-400 mt-1 leading-relaxed">
+                Centang jika APAR sedang dikirim refill / diisi ulang. Checklist dan foto inspeksi akan
+                dilewati, tetapi hasil tetap dicatat sebagai{' '}
+                <span className="text-emerald-400 font-semibold">PASS</span>.
+              </span>
+            </span>
+          </label>
+        </div>
+      )}
+
+      {selectedEquipment && refillMode && (
+        <div className="rounded-2xl border p-4 text-xs leading-relaxed tone-amber">
+          <p className="font-semibold text-sm">Inspection skipped — unit in refill</p>
+          <p className="mt-1">
+            Checklist questions and live photo verification are skipped for this week. The record will be
+            saved with status <strong>PASS</strong> and a refill remark.
+          </p>
+        </div>
+      )}
+
       {/* Step 2: Dynamic Checklist Questions */}
-      {selectedEquipment && checklist && (
+      {selectedEquipment && checklist && !refillMode && (
         <div className="panel p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-line pb-4">
             <div>
@@ -898,7 +968,7 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
       )}
 
       {/* Step 3: Mandatory Live Camera Photo Verification */}
-      {selectedEquipment && (
+      {selectedEquipment && !refillMode && (
         <div className="panel p-6 space-y-4">
           <h3 className="text-base font-semibold text-ink-100 flex items-center gap-2">
             <span className="w-6 h-6 rounded-lg bg-ember-600/20 text-ember-400 border border-ember-900/50 flex items-center justify-center text-xs">3</span>
@@ -1031,14 +1101,18 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
               <div className="flex items-center gap-2 mt-1">
                 {computedStatus === 'PASS' ? (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-xs font-bold">
-                    <span>✓</span> PASS / NORMAL
+                    <span>✓</span> {refillMode ? 'PASS / REFILL (CHECKLIST SKIPPED)' : 'PASS / NORMAL'}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-rose-500/20 text-rose-400 border border-rose-500/40 text-xs font-bold">
                     <span>⚠️</span> NEEDS ATTENTION / DEFECTIVE
                   </span>
                 )}
-                <span className="text-xs text-ink-400">({answeredCount}/{totalQuestions} questions answered)</span>
+                <span className="text-xs text-ink-400">
+                  {refillMode
+                    ? '(unit in refill — checklist skipped)'
+                    : `(${answeredCount}/${totalQuestions} questions answered)`}
+                </span>
               </div>
             </div>
 
@@ -1054,7 +1128,7 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
 
               <button
                 type="submit"
-                disabled={loading || !equipmentPhotoUrl || !checklistPhotoUrl || !!duplicate || checkingDuplicate}
+                disabled={loading || (!refillMode && (!equipmentPhotoUrl || !checklistPhotoUrl)) || !!duplicate || checkingDuplicate}
                 className="btn btn-primary text-xs px-6 py-2.5 flex items-center justify-center gap-2 w-full md:w-auto"
               >
                 {loading ? (
@@ -1062,10 +1136,10 @@ export default function InspectionForm({ editRecord, onSuccess, onCancel }: Insp
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                     Submitting...
                   </>
-                ) : !equipmentPhotoUrl || !checklistPhotoUrl ? (
-                  'Complete & Save Inspection'
                 ) : duplicate ? (
                   'Already Inspected — Save Blocked'
+                ) : refillMode ? (
+                  'Save as PASS (Refill)'
                 ) : (
                   'Complete & Save Inspection'
                 )}

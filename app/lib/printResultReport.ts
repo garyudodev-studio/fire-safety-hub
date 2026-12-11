@@ -1,5 +1,7 @@
 // ─── Types ───────────────────────────────────────────────────────────────────
 
+import { isRefillSkipped } from './inspectionRefill';
+
 export interface ReportPrintRecord {
   id: string;
   equipment_id: string;
@@ -9,6 +11,7 @@ export interface ReportPrintRecord {
   inspection_date: string;
   week: string;
   month_year: string;
+  answers?: Record<string, unknown>;
   status?: string;
   remarks?: string | null;
   action_taken?: string | null;
@@ -507,7 +510,7 @@ function buildReportHtml(options: ResultReportPrintOptions): string {
     let capaBlock = '';
 
     if (isPass) {
-      statusHtml = `<span class="badge status-pass">&#10004; PASS</span>`;
+      statusHtml = `<span class="badge status-pass">&#10004; PASS${isRefillSkipped(r) ? ' (REFILL)' : ''}</span>`;
     } else {
       const impStatus = imp?.status || 'OPEN';
       if (impStatus === 'RESOLVED') {

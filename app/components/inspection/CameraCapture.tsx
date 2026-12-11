@@ -32,7 +32,8 @@ export default function CameraCapture({
   const BASE_QUALITY = 0.75;
   const MIN_QUALITY = 0.45;
 
-  // Draw onto the canvas (with timestamp overlay) and encode as JPEG.
+  // Draw onto the canvas (with timestamp overlay) and encode as WebP.
+  // Falls back to JPEG where WebP encoding is unavailable (e.g. older Safari).
   const encodeWithTimestamp = (
     img: HTMLImageElement,
     canvas: HTMLCanvasElement,
@@ -58,11 +59,14 @@ export default function CameraCapture({
     ctx.fillStyle = 'white';
     ctx.fillText(timestamp, 24, h - 18);
 
+    const webpDataUrl = canvas.toDataURL('image/webp', quality);
+    if (webpDataUrl.startsWith('data:image/webp')) return webpDataUrl;
     return canvas.toDataURL('image/jpeg', quality);
   };
 
   // Draw the captured photo onto a canvas, stamp a date/time overlay, and
-  // export a JPEG data URL no larger than 50KB while keeping quality usable.
+  // export a WebP data URL (JPEG fallback) no larger than 50KB while keeping
+  // quality usable.
   const processWithTimestamp = (file: File) => {
     const img = new Image();
     const objectUrl = URL.createObjectURL(file);

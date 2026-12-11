@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { getSupabaseClient } from '@/app/lib/supabaseClient';
 import { deleteStorageFiles } from '@/app/lib/storageHelpers';
+import { convertFileToWebp } from '@/app/lib/imageConversion';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 
@@ -142,11 +143,11 @@ export default function PICDashboard() {
 
         // Upload Profile Image
         if (profileFile) {
-            const ext = profileFile.name.split('.').pop();
-            const fileName = `${Date.now()}_profile.${ext}`;
+            const converted = await convertFileToWebp(profileFile, { maxDim: 800, quality: 0.85 });
+            const fileName = `${Date.now()}_profile.${converted.ext}`;
             const { error: uploadError, data } = await supabase.storage
                 .from('pic_images')
-                .upload(fileName, profileFile, { upsert: true });
+                .upload(fileName, converted.blob, { contentType: converted.contentType, upsert: true });
 
             if (!uploadError && data) {
                 if (editingItem?.image_profile) await deleteOldFile('pic_images', editingItem.image_profile);
@@ -159,11 +160,12 @@ export default function PICDashboard() {
 
         // Upload Contact Image
         if (contactFile) {
-            const ext = contactFile.name.split('.').pop();
-            const fileName = `${Date.now()}_contact.${ext}`;
+            // Contact cards usually contain a QR code: keep full resolution and high quality.
+            const converted = await convertFileToWebp(contactFile, { quality: 0.95 });
+            const fileName = `${Date.now()}_contact.${converted.ext}`;
             const { error: uploadError, data } = await supabase.storage
                 .from('pic_images')
-                .upload(fileName, contactFile, { upsert: true });
+                .upload(fileName, converted.blob, { contentType: converted.contentType, upsert: true });
 
             if (!uploadError && data) {
                 if (editingItem?.image_contact) await deleteOldFile('pic_images', editingItem.image_contact);
@@ -176,11 +178,12 @@ export default function PICDashboard() {
 
         // Upload Signature Image
         if (signatureFile) {
-            const ext = signatureFile.name.split('.').pop();
-            const fileName = `${Date.now()}_signature.${ext}`;
+            // Signatures are line art: keep full resolution and high quality.
+            const converted = await convertFileToWebp(signatureFile, { quality: 0.95 });
+            const fileName = `${Date.now()}_signature.${converted.ext}`;
             const { error: uploadError, data } = await supabase.storage
                 .from('pic_images')
-                .upload(fileName, signatureFile, { upsert: true });
+                .upload(fileName, converted.blob, { contentType: converted.contentType, upsert: true });
 
             if (!uploadError && data) {
                 if (editingItem?.signature_url) await deleteOldFile('pic_images', editingItem.signature_url);

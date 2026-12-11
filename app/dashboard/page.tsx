@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { getSupabaseClient } from '@/app/lib/supabaseClient';
 import { deleteStorageFiles } from '@/app/lib/storageHelpers';
+import { convertFileToWebp } from '@/app/lib/imageConversion';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import * as XLSX from 'xlsx';
@@ -394,8 +395,8 @@ export default function AdminDashboard() {
     // --- Photo Upload ---
 
     const uploadPhotoToStorage = async (file: File, id: string, slot: 'pic_1_photo' | 'pic_2_photo') => {
-        const ext = file.name.split('.').pop();
-        const path = `${id}/${slot}_${Date.now()}.${ext}`; // add timestamp to avoid caching issues
+        const converted = await convertFileToWebp(file, { maxDim: 1280, quality: 0.85 });
+        const path = `${id}/${slot}_${Date.now()}.${converted.ext}`; // add timestamp to avoid caching issues
 
         // Check for existing photo and delete it
         const { data: oldEq } = await supabase.from('equipment').select(slot).eq('id', id).single();
@@ -410,7 +411,7 @@ export default function AdminDashboard() {
         // Upload to Supabase Storage bucket named 'equipment_photos'
         const { error } = await supabase.storage
             .from('equipment_photos')
-            .upload(path, file, { upsert: true });
+            .upload(path, converted.blob, { contentType: converted.contentType, upsert: true });
 
         if (error) {
             console.error('Error uploading photo:', error);

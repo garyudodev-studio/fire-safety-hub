@@ -1,4 +1,5 @@
 import { getChecklistForType } from './inspectionChecklists';
+import { isRefillSkipped } from './inspectionRefill';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -268,17 +269,26 @@ function fillInspectionPage(
     if (!(cells[1].textContent || '').trim()) return;
 
     if (leftInsp) {
-      const leftAns = leftAnswers[ansIdx];
-      if (leftAns === 'YES') setAnswerCell(cells[2], '✓', '#008000');
-      else if (leftAns === 'NO') setAnswerCell(cells[3], '✓', '#cc0000');
-      else if (leftAns === 'NA') setAnswerCell(cells[2], 'N/A', '#6b7280');
+      if (isRefillSkipped(leftInsp)) {
+        // Unit was in refill: mark the whole week as skipped instead of leaving it blank.
+        setAnswerCell(cells[2], '—', '#6b7280');
+      } else {
+        const leftAns = leftAnswers[ansIdx];
+        if (leftAns === 'YES') setAnswerCell(cells[2], '✓', '#008000');
+        else if (leftAns === 'NO') setAnswerCell(cells[3], '✓', '#cc0000');
+        else if (leftAns === 'NA') setAnswerCell(cells[2], 'N/A', '#6b7280');
+      }
     }
 
     if (rightInsp) {
-      const rightAns = rightAnswers[ansIdx];
-      if (rightAns === 'YES') setAnswerCell(cells[4], '✓', '#008000');
-      else if (rightAns === 'NO') setAnswerCell(cells[5], '✓', '#cc0000');
-      else if (rightAns === 'NA') setAnswerCell(cells[4], 'N/A', '#6b7280');
+      if (isRefillSkipped(rightInsp)) {
+        setAnswerCell(cells[4], '—', '#6b7280');
+      } else {
+        const rightAns = rightAnswers[ansIdx];
+        if (rightAns === 'YES') setAnswerCell(cells[4], '✓', '#008000');
+        else if (rightAns === 'NO') setAnswerCell(cells[5], '✓', '#cc0000');
+        else if (rightAns === 'NA') setAnswerCell(cells[4], 'N/A', '#6b7280');
+      }
     }
 
     ansIdx++;

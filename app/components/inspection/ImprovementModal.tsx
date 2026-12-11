@@ -163,10 +163,11 @@ export default function ImprovementModal({
           const byteArray = new Uint8Array(byteNumbers);
           const blob = new Blob([byteArray], { type: mimeType });
 
-          const fileName = `improvement_after_${inspection.equipment_no_id}_${Date.now()}.jpg`;
+          const ext = mimeType === 'image/webp' ? 'webp' : 'jpg';
+          const fileName = `improvement_after_${inspection.equipment_no_id}_${Date.now()}.${ext}`;
           const { error: uploadErr } = await supabase.storage
             .from('inspection_photos')
-            .upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
+            .upload(fileName, blob, { contentType: mimeType, upsert: true });
 
           if (uploadErr) throw new Error(`Photo upload failed: ${uploadErr.message}`);
 

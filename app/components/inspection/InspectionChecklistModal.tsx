@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { getSupabaseClient } from '@/app/lib/supabaseClient';
 import { buildInspectionPrintPages } from '@/app/lib/printInspectionResults';
+import { isRefillSkipped } from '@/app/lib/inspectionRefill';
 import type { InspectionRecord } from './InspectionDetailModal';
 
 interface InspectionChecklistModalProps {
@@ -146,7 +147,7 @@ export default function InspectionChecklistModal({ inspection, allInspections, o
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 : 'bg-rose-50 text-rose-700 border-rose-200'
             }`}>
-              {isPass ? '✓ PASS' : '⚠️ NEEDS ATTENTION'}
+              {isPass ? (isRefillSkipped(inspection) ? '✓ PASS · REFILL' : '✓ PASS') : '⚠️ NEEDS ATTENTION'}
             </span>
           </div>
 
